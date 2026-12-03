@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/crc32hash.h"
 #include "base/unixtime.h"
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "core/click_handler_types.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -414,6 +415,11 @@ void PeerData::setUserpicPhoto(const MTPPhoto &data) {
 }
 
 QImage *PeerData::userpicCloudImage(Ui::PeerUserpicView &view) const {
+	if (Core::ZenMode::Enabled()
+		&& Core::ZenMode::FilterEnabled(
+			Core::ZenMode::Filter::BlockPictures)) {
+		return nullptr;
+	}
 	if (!_userpic.isCurrentView(view.cloud)) {
 		if (!_userpic.empty()) {
 			view.cloud = _userpic.createView();
@@ -439,15 +445,20 @@ void PeerData::paintUserpic(
 		QPainter &p,
 		Ui::PeerUserpicView &view,
 		PaintUserpicContext context) const {
-	if (const auto broadcast = monoforumBroadcast()) {
-		if (context.shape == Ui::PeerUserpicShape::Auto) {
-			context.shape = Ui::PeerUserpicShape::Monoforum;
+	const auto blockPicture = Core::ZenMode::Enabled()
+		&& Core::ZenMode::FilterEnabled(
+			Core::ZenMode::Filter::BlockPictures);
+	if (!blockPicture) {
+		if (const auto broadcast = monoforumBroadcast()) {
+			if (context.shape == Ui::PeerUserpicShape::Auto) {
+				context.shape = Ui::PeerUserpicShape::Monoforum;
+			}
+			broadcast->paintUserpic(p, view, context);
+			return;
 		}
-		broadcast->paintUserpic(p, view, context);
-		return;
 	}
 	const auto size = context.size;
-	const auto cloud = userpicCloudImage(view);
+	const auto cloud = blockPicture ? nullptr : userpicCloudImage(view);
 	const auto ratio = style::DevicePixelRatio();
 	if (context.shape == Ui::PeerUserpicShape::Auto) {
 		context.shape = userpicShape();
@@ -474,7 +485,10 @@ Ui::PeerUserpicView PeerData::activeUserpicView() {
 }
 
 Ui::PeerUserpicView PeerData::createUserpicView() {
-	if (_userpic.empty()) {
+	if (_userpic.empty()
+		|| (Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::BlockPictures))) {
 		return {};
 	}
 	auto result = _userpic.createView();
@@ -500,6 +514,13 @@ QImage PeerData::GenerateUserpicImage(
 		Ui::PeerUserpicView &view,
 		int size,
 		std::optional<int> radius) {
+	if (Core::ZenMode::Enabled()
+		&& Core::ZenMode::FilterEnabled(
+			Core::ZenMode::Filter::BlockPictures)) {
+		auto result = QImage(size, size, QImage::Format_ARGB32_Premultiplied);
+		result.fill(Qt::transparent);
+		return result;
+	}
 	if (const auto userpic = peer->userpicCloudImage(view)) {
 		auto image = userpic->scaled(
 			{ size, size },

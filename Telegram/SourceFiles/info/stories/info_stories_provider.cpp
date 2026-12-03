@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/stories/info_stories_provider.h"
 
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
@@ -65,6 +66,10 @@ Provider::Provider(not_null<AbstractController*> controller)
 	}) | rpl::on_next([=](const Data::StoryUpdate &update) {
 		storyRemoved(update.story);
 	}, _lifetime);
+
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		_refreshed.fire({});
+	}, _lifetime);
 }
 
 Provider::~Provider() {
@@ -107,7 +112,11 @@ bool Provider::isPossiblyMyItem(not_null<const HistoryItem*> item) {
 }
 
 std::optional<int> Provider::fullCount() {
-	return _slice.fullCount();
+	return (Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::BlockStories))
+		? std::optional<int>(0)
+		: _slice.fullCount();
 }
 
 void Provider::clear() {
@@ -339,6 +348,11 @@ HistoryItem *Provider::ensureItem(StoryId id) {
 std::unique_ptr<BaseLayout> Provider::createLayout(
 		StoryId id,
 		not_null<Overview::Layout::Delegate*> delegate) {
+	if (Core::ZenMode::Enabled()
+		&& Core::ZenMode::FilterEnabled(
+			Core::ZenMode::Filter::BlockStories)) {
+		return nullptr;
+	}
 	const auto item = ensureItem(id);
 	if (!item) {
 		return nullptr;

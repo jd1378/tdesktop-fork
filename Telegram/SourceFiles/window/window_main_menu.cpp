@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/calls_box_controller.h"
 #include "calls/calls_instance.h"
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "core/click_handler_types.h"
 #include "core/update_channel.h"
 #include "data/data_changes.h"
@@ -833,6 +834,17 @@ void MainMenu::setupMenu() {
 			_nightThemeSwitches.fire_copy(*darkMode);
 		}
 	}, _nightThemeToggle->lifetime());
+
+	const auto zenModeToggle = addAction(
+		tr::lng_settings_zen_mode(),
+		{ &st::menuIconNightMode }
+	)->toggleOn(Core::ZenMode::EnabledValue());
+	zenModeToggle->toggledChanges(
+	) | rpl::filter([=](bool enabled) {
+		return (enabled != Core::ZenMode::Enabled());
+	}) | rpl::on_next([=](bool enabled) {
+		Core::ZenMode::SetEnabled(enabled);
+	}, zenModeToggle->lifetime());
 }
 
 void MainMenu::resizeEvent(QResizeEvent *e) {

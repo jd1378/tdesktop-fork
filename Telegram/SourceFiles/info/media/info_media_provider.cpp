@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/media/info_media_provider.h"
 
 #include "apiwrap.h"
+#include "core/zen_mode.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_document.h"
@@ -72,6 +73,10 @@ Provider::Provider(not_null<AbstractController*> controller)
 				layout.item->maybeClearSensitiveSpoiler();
 			}
 		}
+	}, _lifetime);
+
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		_refreshed.fire({});
 	}, _lifetime);
 }
 
@@ -504,6 +509,9 @@ std::unique_ptr<BaseLayout> CreateLayout(
 		not_null<HistoryItem*> item,
 		Type type,
 		bool globalSearch) {
+	if (Core::ZenMode::Blocks(item->media())) {
+		return nullptr;
+	}
 	const auto getPhoto = [&]() -> PhotoData* {
 		if (const auto media = item->media()) {
 			return media->photo();

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_auto_download.h"
 
+#include "core/zen_mode.h"
 #include "data/data_document.h"
 #include "data/data_peer.h"
 #include "data/data_photo.h"
@@ -353,7 +354,9 @@ bool Should(
 		const Full &data,
 		Source source,
 		not_null<DocumentData*> document) {
-	if (document->sticker() || document->isGifv()) {
+	if (Core::ZenMode::Blocks(document)) {
+		return false;
+	} else if (document->sticker() || document->isGifv()) {
 		return true;
 	} else if (document->isVoiceMessage()
 		|| document->isVideoMessage()
@@ -368,6 +371,9 @@ bool Should(
 		const Full &data,
 		not_null<PeerData*> peer,
 		not_null<DocumentData*> document) {
+	if (Core::ZenMode::Blocks(document)) {
+		return false;
+	}
 	if (document->sticker()) {
 		return true;
 	}
@@ -395,6 +401,9 @@ bool Should(
 bool Should(
 		const Full &data,
 		not_null<DocumentData*> document) {
+	if (Core::ZenMode::Blocks(document)) {
+		return false;
+	}
 	if (document->sticker()) {
 		return true;
 	}
@@ -407,6 +416,9 @@ bool Should(
 		const Full &data,
 		not_null<PeerData*> peer,
 		not_null<PhotoData*> photo) {
+	if (Core::ZenMode::Blocks(photo)) {
+		return false;
+	}
 	const auto override = data.peerOverride(peer->id);
 	if (override == Override::ForceDeny) {
 		return false;
@@ -427,6 +439,9 @@ bool ShouldAutoPlay(
 		const Full &data,
 		not_null<PeerData*> peer,
 		not_null<DocumentData*> document) {
+	if (Core::ZenMode::Blocks(document)) {
+		return false;
+	}
 	if (document->sticker()) {
 		return true;
 	}
@@ -450,6 +465,9 @@ bool ShouldAutoPlay(
 		const Full &data,
 		not_null<PeerData*> peer,
 		not_null<PhotoData*> photo) {
+	if (photo->hasVideo() && Core::ZenMode::Blocks(photo)) {
+		return false;
+	}
 	if (!photo->hasVideo()) {
 		return false;
 	}

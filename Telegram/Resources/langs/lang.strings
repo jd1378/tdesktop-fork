@@ -946,6 +946,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_edit_ip_confirm" = "IP reveal warning";
 "lng_settings_edit_ip_confirm_about" = "Show confirmation when opening files that may reveal your IP address.";
 "lng_settings_clear_payment_info" = "Clear Payment and Shipping Info";
+"lng_settings_zen_mode" = "Zen Mode";
+"lng_settings_zen_strip_emojis" = "Strip emojis";
+"lng_settings_zen_block_stickers" = "Block stickers";
+"lng_settings_zen_block_stories" = "Block stories";
+"lng_settings_zen_block_pictures" = "Block pictures";
+"lng_settings_zen_block_gifs" = "Block GIFs";
+"lng_settings_zen_block_videos" = "Block videos";
+"lng_settings_zen_hide_emoji_picker" = "Hide emoji picker";
 "lng_settings_logged_in" = "Connected websites";
 "lng_settings_logged_in_title" = "Logged In with Telegram";
 "lng_settings_logged_in_description" = "You can log in on websites that support signing in with Telegram.";

@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/tabbed_section.h"
 #include "chat_helpers/tabbed_selector.h"
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "core/click_handler_types.h"
 #include "core/core_settings.h"
 #include "core/shortcuts.h"
@@ -1420,7 +1421,7 @@ ComposeControls::ComposeControls(
 				updateControlsGeometry(_wrap->size());
 			} else if (_botKeyboardHide && !has) {
 				_botKeyboardHide = nullptr;
-				_tabbedSelectorToggle->show();
+				updateControlsVisibility();
 				updateControlsGeometry(_wrap->size());
 			}
 		}, _wrap->lifetime());
@@ -1439,6 +1440,10 @@ ComposeControls::ComposeControls(
 		}, _wrap->lifetime());
 	}
 	init();
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		updateControlsVisibility();
+		updateControlsGeometry(_wrap->size());
+	}, _wrap->lifetime());
 
 	session().data().botCommandsChanges(
 	) | rpl::filter([=](not_null<PeerData*> peer) {
@@ -5314,6 +5319,11 @@ void ComposeControls::updateControlsVisibility() {
 	if (_attachToggle) {
 		_attachToggle->setVisible(!_replaceMedia);
 	}
+	_tabbedSelectorToggle->setVisible(!hide
+		&& !_botKeyboardHide
+		&& (!Core::ZenMode::Enabled()
+			|| !Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::HideEmojiPicker)));
 	if (_scheduled) {
 		_scheduled->setVisible(!hide);
 	}

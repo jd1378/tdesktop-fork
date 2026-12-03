@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/report_messages_box.h"
 #include "calls/calls_instance.h"
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "core/click_handler_types.h"
 #include "core/core_screenshot_protection.h"
 #include "core/crash_reports.h"
@@ -697,6 +698,18 @@ OverlayWidget::OverlayWidget()
 	_layerBg->setStyleOverrides(&st::groupCallBox, &st::groupCallLayerBox);
 	setupStoryCaptionLayer();
 	_layerBg->setHideByBackgroundClick(true);
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		const auto blockedStory = _stories
+			&& _stories->story()
+			&& Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::BlockStories);
+		if (blockedStory
+			|| Core::ZenMode::Blocks(_photo)
+			|| Core::ZenMode::Blocks(_document)) {
+			close();
+		}
+	}, lifetime());
 	_layerBg->layerShownValue(
 	) | rpl::filter(rpl::mappers::_1) | rpl::on_next([=] {
 		_layerBg->raise();
@@ -4777,6 +4790,15 @@ void OverlayWidget::show(OpenRequest request) {
 	const auto contextPeer = request.peer();
 	const auto contextTopicRootId = request.topicRootId();
 	const auto contextMonoforumPeerId = request.monoforumPeerId();
+	if ((story
+			&& Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::BlockStories))
+		|| Core::ZenMode::Blocks(contextItem ? contextItem->media() : nullptr)
+		|| Core::ZenMode::Blocks(photo)
+		|| Core::ZenMode::Blocks(document)) {
+		return;
+	}
 	_drawButtonEnabled = request.showDrawButton();
 	if (!request.continueStreaming() && !request.startTime() && !_reShow) {
 		if (_message && (_message == contextItem)) {

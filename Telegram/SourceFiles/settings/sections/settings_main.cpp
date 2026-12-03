@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/username_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/zen_mode.h"
 #include "data/components/credits.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_chat_filters.h"
@@ -73,6 +74,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_item_base.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
@@ -100,6 +102,36 @@ namespace {
 using namespace Builder;
 
 constexpr auto kSugValidatePhone = "VALIDATE_PHONE_NUMBER"_cs;
+
+void FillZenModeBox(not_null<Ui::GenericBox*> box) {
+	box->setTitle(tr::lng_settings_zen_mode());
+	box->addButton(tr::lng_box_done(), [=] { box->closeBox(); });
+
+	const auto add = [=](rpl::producer<QString> title,
+			Core::ZenMode::Filter filter) {
+		const auto checkbox = box->addRow(
+			object_ptr<Ui::Checkbox>(box, std::move(title)));
+		checkbox->setChecked(Core::ZenMode::FilterEnabled(filter));
+		checkbox->checkedChanges(
+		) | rpl::on_next([=](bool enabled) {
+			Core::ZenMode::SetFilterEnabled(filter, enabled);
+		}, checkbox->lifetime());
+	};
+	add(tr::lng_settings_zen_strip_emojis(),
+		Core::ZenMode::Filter::StripEmojis);
+	add(tr::lng_settings_zen_block_stickers(),
+		Core::ZenMode::Filter::BlockStickers);
+	add(tr::lng_settings_zen_block_stories(),
+		Core::ZenMode::Filter::BlockStories);
+	add(tr::lng_settings_zen_block_pictures(),
+		Core::ZenMode::Filter::BlockPictures);
+	add(tr::lng_settings_zen_block_gifs(),
+		Core::ZenMode::Filter::BlockGIFs);
+	add(tr::lng_settings_zen_block_videos(),
+		Core::ZenMode::Filter::BlockVideos);
+	add(tr::lng_settings_zen_hide_emoji_picker(),
+		Core::ZenMode::Filter::HideEmojiPicker);
+}
 
 class Cover final : public Ui::FixedHeightWidget {
 public:
@@ -376,6 +408,18 @@ void BuildSectionButtons(SectionBuilder &builder) {
 			.keywords = { u"profile"_q, u"edit"_q, u"information"_q },
 		});
 	}
+
+	builder.addButton({
+		.id = u"main/zen-mode"_q,
+		.title = tr::lng_settings_zen_mode(),
+		.icon = { &st::menuIconNightMode },
+		.onClick = [=] {
+			controller->show(Box([](not_null<Ui::GenericBox*> box) {
+				FillZenModeBox(box);
+			}));
+		},
+		.keywords = { u"zen"_q, u"focus"_q, u"media"_q, u"emoji"_q },
+	});
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_notify(),

@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h"
 #include "core/core_settings.h"
 #include "core/ui_integration.h"
+#include "core/zen_mode.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/components/sponsored_messages.h"
 #include "data/data_channel.h"
@@ -67,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/path_shift_gradient.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/text/text_utilities.h"
+#include "ui/emoji_config.h"
 #include "ui/toast/toast.h"
 #include "ui/arc_angles.h"
 #include "ui/item_text_options.h"
@@ -113,6 +115,59 @@ Element *PressedElement/* = nullptr*/;
 Element *HoveredLinkElement/* = nullptr*/;
 Element *PressedLinkElement/* = nullptr*/;
 Element *MousedElement/* = nullptr*/;
+
+void RemoveTextRange(TextWithEntities &text, int offset, int length) {
+	const auto till = offset + length;
+	text.text.remove(offset, length);
+	auto entities = EntitiesInText();
+	for (const auto &entity : text.entities) {
+		const auto from = entity.offset();
+		const auto oldTill = from + entity.length();
+		const auto newFrom = (from < offset)
+			? from
+			: (from >= till) ? from - length : offset;
+		const auto newTill = (oldTill <= offset)
+			? oldTill
+			: (oldTill >= till) ? oldTill - length : offset;
+		if (newFrom < newTill) {
+			entities.emplace_back(
+				entity.type(),
+				newFrom,
+				newTill - newFrom,
+				entity.data());
+		}
+	}
+	text.entities = std::move(entities);
+}
+
+TextWithEntities ZenModeDisplayText(TextWithEntities text) {
+	auto customEmojiRanges = std::vector<std::pair<int, int>>();
+	for (const auto &entity : text.entities) {
+		if (entity.type() == EntityType::CustomEmoji) {
+			customEmojiRanges.emplace_back(
+				entity.offset(),
+				entity.length());
+		}
+	}
+	for (auto i = customEmojiRanges.crbegin();
+			i != customEmojiRanges.crend();
+			++i) {
+		RemoveTextRange(text, i->first, i->second);
+	}
+	auto position = 0;
+	while (position < text.text.size()) {
+		auto length = 0;
+		if (Ui::Emoji::Find(
+				text.text.constData() + position,
+				text.text.constData() + text.text.size(),
+				&length)) {
+			RemoveTextRange(text, position, length);
+		} else {
+			++position;
+		}
+	}
+	return text;
+}
 
 class KeyboardStyle : public ReplyKeyboard::Style {
 public:
@@ -1282,6 +1337,11 @@ Element::Element(
 		AddComponents(TtlPaintState::Bit());
 	}
 	refreshMedia(replacing);
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		refreshMedia(nullptr);
+		history()->owner().requestItemTextRefresh(_data);
+		history()->owner().requestViewResize(this);
+	}, lifetime);
 	if (_context == Context::History) {
 		history()->setHasPendingResizedItems();
 	}
@@ -1747,8 +1807,18 @@ void Element::refreshMedia(Element *replacing) {
 		return;
 	}
 	if (const auto media = item->media()) {
+		if (Core::ZenMode::Blocks(media)) {
+			_media = nullptr;
+			return;
+		}
 		if (media->canBeGrouped()) {
 			if (const auto group = history()->owner().groups().find(item)) {
+				if (ranges::any_of(group->items, [](not_null<HistoryItem*> part) {
+					return Core::ZenMode::Blocks(part->media());
+				})) {
+					_media = nullptr;
+					return;
+				}
 				if (group->items.front() != item) {
 					_media = nullptr;
 					_flags |= Flag::HiddenByGroup;
@@ -1770,12 +1840,18 @@ void Element::refreshMedia(Element *replacing) {
 		_media = std::make_unique<SimilarChannels>(this);
 	} else if (isOnlyCustomEmoji()
 		&& Core::App().settings().largeEmoji()
+		&& !(Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::StripEmojis))
 		&& !item->isSponsored()) {
 		_media = std::make_unique<UnwrappedMedia>(
 			this,
 			std::make_unique<CustomEmoji>(this, onlyCustomEmoji()));
 	} else if (isIsolatedEmoji()
 		&& Core::App().settings().largeEmoji()
+		&& !(Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::StripEmojis))
 		&& !item->isSponsored()) {
 		const auto emoji = isolatedEmoji();
 		const auto emojiStickers = &history()->session().emojiStickersPack();
@@ -2317,13 +2393,18 @@ void Element::validateText() {
 void Element::setTextWithLinks(
 		const TextWithEntities &text,
 		const std::vector<ClickHandlerPtr> &links) {
+	const auto displayed = Core::ZenMode::Enabled()
+		&& Core::ZenMode::FilterEnabled(
+			Core::ZenMode::Filter::StripEmojis)
+		? ZenModeDisplayText(text)
+		: text;
 	const auto context = Core::TextContext({
 		.session = &history()->session(),
 		.repaint = [=] { customEmojiRepaint(); },
 	});
 	if (_flags & Flag::ServiceMessage) {
 		const auto &options = Ui::ItemTextServiceOptions();
-		_text.setMarkedText(st::serviceTextStyle, text, options, context);
+		_text.setMarkedText(st::serviceTextStyle, displayed, options, context);
 		auto linkIndex = 0;
 		for (const auto &link : links) {
 			// Link indices start with 1.
@@ -2333,8 +2414,10 @@ void Element::setTextWithLinks(
 		const auto item = data();
 		const auto &options = Ui::ItemTextOptions(item);
 		clearSpecialOnlyEmoji();
-		_text.setMarkedText(st::messageTextStyle, text, options, context);
-		if (!item->_text.empty() && _text.isEmpty()){
+		_text.setMarkedText(st::messageTextStyle, displayed, options, context);
+		if (!item->_text.empty()
+			&& _text.isEmpty()
+			&& displayed.text == text.text) {
 			// If server has allowed some text that we've trim-ed entirely,
 			// just replace it with something so that UI won't look buggy.
 			_text.setMarkedText(
