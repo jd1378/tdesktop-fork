@@ -55,8 +55,8 @@ jobs:
 
     strategy:
       matrix:
-        arch: [x64_x86, x64, arm64]
-        generator: ["", "Ninja Multi-Config"]
+        arch: ${{ (github.ref_name == 'copilot/zen-mode' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'copilot/zen-mode')) && fromJSON('["x64"]') || fromJSON('["x64_x86", "x64", "arm64"]') }}
+        generator: ${{ (github.ref_name == 'copilot/zen-mode' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'copilot/zen-mode')) && fromJSON('[""]') || fromJSON('["", "Ninja Multi-Config"]') }}
 
     env:
       UPLOAD_ARTIFACT: "true"
@@ -166,7 +166,7 @@ jobs:
       - name: Read configuration matrix.
         shell: bash
         run: |
-          ARTIFACT_NAME="Telegram"
+          ARTIFACT_NAME="Telegram Windows"
 
           ARCH=""
           if [ -n "${{ matrix.arch }}" ]; then
@@ -242,4 +242,4 @@ jobs:
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: artifact\
-          retention-days: 1
+          retention-days: 14

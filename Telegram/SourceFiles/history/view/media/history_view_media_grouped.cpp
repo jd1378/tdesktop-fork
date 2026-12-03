@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_media_grouped.h"
 
 #include "data/data_document.h"
+#include "core/zen_mode.h"
 #include "data/data_media_types.h"
 #include "data/data_session.h"
 #include "history/view/history_view_cursor_state.h"
@@ -781,6 +782,9 @@ bool GroupedMedia::applyGroup(const DataMediaRange &medias) {
 
 	auto modeChosen = false;
 	for (const auto media : medias) {
+		if (Core::ZenMode::Blocks(media)) {
+			continue;
+		}
 		const auto mediaMode = DetectMode(media);
 		if (!modeChosen) {
 			_mode = mediaMode;

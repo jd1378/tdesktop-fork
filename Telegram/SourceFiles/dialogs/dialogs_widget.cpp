@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/choose_filter_box.h"
 #include "chat_helpers/message_field.h"
 #include "core/application.h"
+#include "core/zen_mode.h"
 #include "core/click_handler_types.h"
 #include "core/shortcuts.h"
 #include "core/update_checker.h"
@@ -302,6 +303,9 @@ Widget::Widget(
 	_inner->updated(
 	) | rpl::on_next([=] {
 		listScrollUpdated();
+	}, lifetime());
+	Core::ZenMode::Changes() | rpl::on_next([=] {
+		updateStoriesVisibility();
 	}, lifetime());
 
 	rpl::combine(
@@ -2845,6 +2849,9 @@ void Widget::updateStoriesVisibility(anim::type animated) {
 	const auto hiddenInstant = _showAnimation
 		|| _openedForum
 		|| _openedCommunity
+		|| (Core::ZenMode::Enabled()
+			&& Core::ZenMode::FilterEnabled(
+				Core::ZenMode::Filter::BlockStories))
 		|| showingSuggestionsDuringWidthAnimation()
 		|| (widthAnimation && _openedFolder)
 		|| _childList

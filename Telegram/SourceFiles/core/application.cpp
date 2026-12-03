@@ -9,8 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "data/data_abstract_structure.h"
 #include "data/data_channel.h"
+#include "data/data_document.h"
 #include "data/data_forum.h"
+#include "data/data_media_types.h"
 #include "data/data_message_reactions.h"
+#include "data/data_photo.h"
 #include "data/data_session.h"
 #include "data/data_download_manager.h"
 #include "base/battery_saving.h"
@@ -23,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "core/core_screenshot_protection.h"
 #include "core/core_settings.h"
+#include "core/zen_mode.h"
 #include "core/update_checker.h"
 #include "core/shortcuts.h"
 #include "core/sandbox.h"
@@ -121,6 +125,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Core {
 namespace {
+
+constexpr auto kZenModeEnabled = "zen_mode_enabled";
+
+rpl::event_stream<bool> ZenModeEnabledChanges;
+rpl::event_stream<> ZenModeChanges;
+
+const char *ZenModeFilterKey(ZenMode::Filter filter) {
+	switch (filter) {
+	case ZenMode::Filter::StripEmojis: return "zen_strip_emojis";
+	case ZenMode::Filter::BlockStickers: return "zen_block_stickers";
+	case ZenMode::Filter::BlockStories: return "zen_block_stories";
+	case ZenMode::Filter::BlockPictures: return "zen_block_pictures";
+	case ZenMode::Filter::BlockGIFs: return "zen_block_gifs";
+	case ZenMode::Filter::BlockVideos: return "zen_block_videos";
+	case ZenMode::Filter::HideEmojiPicker: return "zen_hide_emoji_picker";
+	}
+	Unexpected("Unknown Zen mode filter.");
+}
 
 constexpr auto kQuitPreventTimeoutMs = crl::time(1500);
 constexpr auto kAutoLockTimeoutLateMs = crl::time(3000);
@@ -2286,6 +2308,72 @@ Application &App() {
 
 	return *Application::Instance;
 }
+
+namespace ZenMode {
+
+bool Enabled() {
+	return App().settings().readPref<bool>(kZenModeEnabled, true);
+}
+
+void SetEnabled(bool enabled) {
+	App().settings().writePref<bool>(kZenModeEnabled, enabled);
+	ZenModeEnabledChanges.fire_copy(enabled);
+	ZenModeChanges.fire({});
+}
+
+bool FilterEnabled(Filter filter) {
+	return App().settings().readPref<bool>(ZenModeFilterKey(filter), true);
+}
+
+void SetFilterEnabled(Filter filter, bool enabled) {
+	App().settings().writePref<bool>(ZenModeFilterKey(filter), enabled);
+	ZenModeChanges.fire({});
+}
+
+bool Blocks(const DocumentData *document) {
+	if (!Enabled() || !document) {
+		return false;
+	} else if (document->sticker()) {
+		return FilterEnabled(Filter::BlockStickers);
+	} else if (document->isGifv() || document->isAnimation()) {
+		return FilterEnabled(Filter::BlockGIFs);
+	} else if (document->isVideoFile() || document->isVideoMessage()) {
+		return FilterEnabled(Filter::BlockVideos);
+	} else if (document->isImage()) {
+		return FilterEnabled(Filter::BlockPictures);
+	}
+	return false;
+}
+
+bool Blocks(const PhotoData *photo) {
+	if (!Enabled() || !photo) {
+		return false;
+	}
+	return FilterEnabled(photo->hasVideo()
+		? Filter::BlockVideos
+		: Filter::BlockPictures);
+}
+
+bool Blocks(const Data::Media *media) {
+	if (!Enabled() || !media) {
+		return false;
+	} else if (FilterEnabled(Filter::BlockStories) && media->storyId()) {
+		return true;
+	} else if (const auto photo = media->photo()) {
+		return Blocks(photo);
+	}
+	return Blocks(media->document());
+}
+
+rpl::producer<bool> EnabledValue() {
+	return ZenModeEnabledChanges.events_starting_with(Enabled());
+}
+
+rpl::producer<> Changes() {
+	return ZenModeChanges.events();
+}
+
+} // namespace ZenMode
 
 void Quit(QuitReason reason) {
    if (Quitting()) {
