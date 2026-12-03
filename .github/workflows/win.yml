@@ -166,7 +166,7 @@ jobs:
       - name: Read configuration matrix.
         shell: bash
         run: |
-          ARTIFACT_NAME="Telegram"
+          ARTIFACT_NAME="Telegram Windows"
 
           ARCH=""
           if [ -n "${{ matrix.arch }}" ]; then
@@ -242,4 +242,4 @@ jobs:
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: artifact\
-          retention-days: 1
+          retention-days: 14
